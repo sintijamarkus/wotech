@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""my_cat - a minimal clone of the `cat` command.
+
+Usage: python my_cat [FILE]...
+
+Writes the contents of each FILE to standard output, in order.
+With no FILE, or when FILE is "-", reads standard input.
+"""
+
+import os
+import sys
+
+CHUNK_SIZE = 64 * 1024
+PROG = "my_cat"
+
+
+def copy_stream(src, dst):
+    """Copy bytes from src to dst in chunks (works for binary and huge files)."""
+    while True:
+        chunk = src.read(CHUNK_SIZE)
+        if not chunk:
+            break
+        dst.write(chunk)
+
+
+def main(argv):
+    out = sys.stdout.buffer
+    files = argv[1:] or ["-"]
+    status = 0
+
+    for name in files:
+        try:
+            if name == "-":
+                copy_stream(sys.stdin.buffer, out)
+            else:
+                if os.path.isdir(name):
+                    raise IsADirectoryError(21, "Is a directory")
+                with open(name, "rb") as f:
+                    copy_stream(f, out)
+        except BrokenPipeError:
+            raise
+        except OSError as err:
+            out.flush()
+            sys.stderr.write(f"{PROG}: {name}: {err.strerror}\n")
+            status = 1
+
+    out.flush()
+    return status
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv))
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except BrokenPipeError:
+        # e.g. `python my_cat big.txt | head`: exit quietly like cat does.
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        sys.exit(1)
